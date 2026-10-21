@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscador · Configuración</title>
+<!--APP_BRIDGE-->
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66;
+    --line: #e4e2dc; --accent: #2f5d50; --accent-soft: #e3eee9;
+    --warn: #8a5a00; --warn-soft: #fbf0d9; --chip: #f0efea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9b9a94;
+      --line: #33332f; --accent: #8cc7b2; --accent-soft: #23332d;
+      --warn: #e8b85c; --warn-soft: #3a2f19; --chip: #2a2a27;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { padding: 24px 16px 8px; max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  nav { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); z-index: 1; }
+  nav .inner { max-width: 1100px; margin: 0 auto; padding: 0 16px; display: flex; gap: 4px; overflow-x: auto; }
+  nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted);
+    padding: 12px 10px; font: inherit; cursor: pointer; white-space: nowrap; }
+  nav button.on { color: var(--ink); border-color: var(--accent); }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  section { display: none; } section.on { display: block; }
+  .explain { background: var(--accent-soft); border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; }
+  .warn { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 10px 14px; margin: 12px 0; font-size: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 10px; }
+  .card h3 { margin: 0 0 8px; font-size: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 2px 10px; font-size: 13px; }
+  .chip.hit { background: var(--accent); color: var(--panel); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+  .grid .card { margin: 0; }
+  input[type=search] { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel); color: var(--ink); font: inherit; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; }
+  code, pre { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+  pre { background: var(--chip); padding: 10px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+  .muted { color: var(--muted); }
+  .out { color: var(--muted); text-decoration: line-through; }
+  button.refresh { background: var(--panel); border: 1px solid var(--line); color: var(--ink); border-radius: 6px;
+    padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; margin-left: 8px; }
+  ol.results { margin: 0; padding-left: 22px; font-size: 14px; }
+  ol.results li { padding: 3px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Configuración del buscador</h1>
+  <div class="meta" id="meta">Cargando…</div>
+</header>
+<nav><div class="inner" id="tabs"></div></nav>
+<main>
+  <section id="probar">
+    <div class="explain">Escribe lo que buscaría un cliente. Abajo ves qué reglas se activan para esa búsqueda y los resultados con los mismos parámetros que usa la página de resultados de la tienda.</div>
+    <input type="search" id="q" placeholder="Ej: organeta, yamaha, audifonos" autocomplete="off">
+    <div id="probe"></div>
+  </section>
+
+  <section id="sinonimos">
+    <div class="explain"><b>Sinónimos:</b> palabras que el buscador trata como equivalentes. Si alguien busca cualquiera de las palabras de un grupo, también encuentra productos que usan las otras. Ej: buscar "cascos" encuentra productos que dicen "audífonos".</div>
+    <input type="search" id="synFilter" placeholder="Filtrar sinónimos…" autocomplete="off">
+    <div class="grid" id="synList"></div>
+  </section>
+
+  <section id="curaciones">
+    <div class="explain"><b>Curaciones:</b> para algunas palabras exactas se define a mano el orden de los resultados. Cada regla sube un grupo de productos (tipo + marca); entre más arriba en la lista, antes aparece. Lo que no coincide con ninguna regla queda después, ordenado por relevancia. Solo aplican a búsquedas de <b>una palabra</b> y cuando el cliente no eligió otro orden (precio, más nuevos).</div>
+    <div id="curList"></div>
+  </section>
+
+  <section id="reglas">
+    <div class="explain"><b>Reglas:</b> cuando la búsqueda coincide con cierta palabra, el buscador cambia lo que muestra: filtra, fija productos arriba u oculta otros.</div>
+    <div id="ovList"></div>
+  </section>
+
+  <section id="parametros">
+    <div class="explain"><b>Cómo busca la tienda:</b> estos parámetros no están en Typesense sino escritos en el código del tema (<code>tms-shopify-themes/amr</code>). Aplican a todas las búsquedas.</div>
+    <div id="paramList"></div>
+  </section>
+</main>
+
+<script>
+const TABS = [
+  ['probar', 'Probar búsqueda'],
+  ['sinonimos', 'Sinónimos'],
+  ['curaciones', 'Curaciones'],
+  ['reglas', 'Reglas'],
+  ['parametros', 'Parámetros'],
+];
+const PARAM_HELP = {
+  query_by: 'Campos donde se busca el texto',
+  query_by_weights: 'Importancia de cada campo, en el mismo orden (mayor = pesa más)',
+  facet_by: 'Filtros laterales que se calculan',
+  max_facet_values: 'Máximo de valores por filtro',
+  typo_tokens_threshold: '0 = no ampliar a palabras con errores de escritura',
+  filter_by: 'Filtro fijo aplicado a todo',
+  sort_by: 'Orden por defecto cuando no hay curación',
+};
+let state = null;
+
+/* Dentro del admin de Shopify, App Bridge (window.shopify) entrega un ID token
+   que dura un minuto: se pide uno nuevo por petición. En local no existe. */
+async function api(path) {
+  const headers = {};
+  if (window.shopify?.idToken) headers.Authorization = 'Bearer ' + await window.shopify.idToken();
+  const r = await fetch(path, { headers });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = id => document.getElementById(id);
+
+function showTab(id) {
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+  try { localStorage.setItem('tab', id); } catch {}
+}
+
+function renderTabs() {
+  const counts = {
+    sinonimos: state.synonyms.length,
+    curaciones: state.presets.length,
+    reglas: state.overrides.length,
+  };
+  $('tabs').innerHTML = TABS.map(([id, label]) =>
+    `<button data-tab="${id}">${label}${counts[id] != null ? ` <span class="muted">${counts[id]}</span>` : ''}</button>`).join('');
+  $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); };
+}
+
+/* El sort_by de una curación tiene la forma
+   available:desc,_eval([(cond && cond):64,(cond):61]):desc,_text_match:desc
+   Se desarma en reglas legibles; si no calza, se muestra crudo. */
+function parseCuration(sortBy) {
+  const m = /_eval\(\[(.*)\]\)/.exec(sortBy || '');
+  if (!m) return null;
+  const rules = [];
+  const re = /\(([^()]*)\):(\d+)/g;
+  let r;
+  while ((r = re.exec(m[1]))) {
+    const conds = {};
+    r[1].split('&&').forEach(part => {
+      const [field, value] = part.split(':=');
+      if (field && value) conds[field.trim()] = value.trim().replace(/^`|`$/g, '');
+    });
+    rules.push({ weight: +r[2], conds });
+  }
+  rules.sort((a, b) => b.weight - a.weight);
+  const prefix = sortBy.slice(0, m.index).replace(/,$/, '');
+  return { rules, availableFirst: /available:desc/.test(prefix) };
+}
+
+function renderSynonyms() {
+  const f = $('synFilter').value.trim().toLowerCase();
+  const list = state.synonyms
+    .filter(s => !f || s.synonyms.some(w => w.toLowerCase().includes(f)) || (s.root || '').toLowerCase().includes(f))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  $('synList').innerHTML = list.map(s => `
+    <div class="card">
+      <h3>${esc(s.id.replace(/^syn-/, ''))}</h3>
+      ${s.root ? `<div class="muted" style="font-size:13px;margin-bottom:6px">Solo en una dirección: buscar <b>${esc(s.root)}</b> también trae:</div>` : ''}
+      <div class="chips">${s.synonyms.map(w => `<span class="chip${f && w.toLowerCase().includes(f) ? ' hit' : ''}">${esc(w)}</span>`).join('')}</div>
+    </div>`).join('') || '<p class="muted">Ningún grupo coincide.</p>';
+}
+
+function curationTable(parsed) {
+  return `<table>
+    <tr><th>#</th><th>Tipo de producto</th><th>Marca</th></tr>
+    ${parsed.rules.map((r, i) => `<tr>
+      <td class="muted">${i + 1}</td>
+      <td>${esc(r.conds.product_type || '—')}</td>
+      <td>${r.conds.vendor ? esc(r.conds.vendor) : '<span class="muted">cualquiera</span>'}</td>
+    </tr>`).join('')}
+  </table>`;
+}
+
+function renderCurations() {
+  if (!state.presets.length) { $('curList').innerHTML = '<p class="muted">No hay curaciones.</p>'; return; }
+  $('curList').innerHTML = state.presets.slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => {
+    const term = p.name.replace(/^cur-/, '');
+    const parsed = parseCuration(p.value.sort_by);
+    const extra = Object.keys(p.value).filter(k => k !== 'sort_by');
+    return `<div class="card">
+      <h3>Cuando buscan "<b>${esc(term)}</b>"</h3>
+      ${parsed ? `
+        ${parsed.availableFirst ? '<div class="muted" style="font-size:13px;margin-bottom:6px">Primero los disponibles, después los agotados. Dentro de cada grupo, este orden:</div>' : ''}
+        ${curationTable(parsed)}` : '<div class="warn">No se pudo interpretar este orden; ver el valor crudo.</div>'}
+      ${extra.length ? `<div class="warn">Además cambia: ${extra.map(esc).join(', ')}</div>` : ''}
+      <details><summary>Valor crudo (${esc(p.name)})</summary><pre>${esc(JSON.stringify(p.value, null, 2))}</pre></details>
+    </div>`;
+  }).join('');
+}
+
+function describeOverride(o) {
+  const parts = [];
+  if (o.filter_by) parts.push(`Muestra solo productos que cumplan: <code>${esc(o.filter_by)}</code>`);
+  if (o.includes?.length) parts.push(`Fija arriba ${o.includes.length} producto(s): ${o.includes.map(i => `<code>${esc(i.id)}</code> en posición ${i.position}`).join(', ')}`);
+  if (o.excludes?.length) parts.push(`Oculta ${o.excludes.length} producto(s): ${o.excludes.map(e => `<code>${esc(e.id)}</code>`).join(', ')}`);
+  if (o.sort_by) parts.push(`Ordena por <code>${esc(o.sort_by)}</code>`);
+  if (o.replace_query != null) parts.push(`Reemplaza la búsqueda por "<b>${esc(o.replace_query)}</b>"`);
+  if (o.remove_matched_tokens) parts.push('Quita la palabra de la búsqueda (para que no exija que el producto la contenga)');
+  if (o.metadata?.suggested_searches?.length) parts.push(`Sugiere: ${o.metadata.suggested_searches.map(s => `<span class="chip">${esc(s.label)}</span>`).join(' ')}`);
+  if (o.effective_from_ts || o.effective_to_ts) parts.push(`Vigente ${o.effective_from_ts ? 'desde ' + new Date(o.effective_from_ts * 1000).toLocaleDateString() : ''} ${o.effective_to_ts ? 'hasta ' + new Date(o.effective_to_ts * 1000).toLocaleDateString() : ''}`);
+  return parts;
+}
+
+function ruleTrigger(rule) {
+  const bits = [];
+  if (rule.query != null) bits.push(rule.match === 'contains' ? `la búsqueda contiene "<b>${esc(rule.query)}</b>"` : `la búsqueda es exactamente "<b>${esc(rule.query)}</b>"`);
+  if (rule.filter_by) bits.push(`se filtra por <code>${esc(rule.filter_by)}</code>`);
+  if (rule.tags?.length) bits.push(`tags ${rule.tags.map(esc).join(', ')}`);
+  return bits.join(' y ') || 'siempre';
+}
+
+function renderOverrides() {
+  if (!state.overrides.length) { $('ovList').innerHTML = '<p class="muted">No hay reglas.</p>'; return; }
+  $('ovList').innerHTML = state.overrides.map(o => `
+    <div class="card">
+      <h3>${esc(o.id)}</h3>
+      <div>Se activa cuando ${ruleTrigger(o.rule || {})}:</div>
+      <ul>${describeOverride(o).map(p => `<li>${p}</li>`).join('')}</ul>
+      ${o.stop_processing ? '<div class="muted" style="font-size:13px">Si esta regla aplica, no se evalúan otras.</div>' : ''}
+      <details><summary>Valor crudo</summary><pre>${esc(JSON.stringify(o, null, 2))}</pre></details>
+    </div>`).join('');
+}
+
+function renderParams() {
+  const block = (title, cfg) => `<div class="card">
+    <h3>${title} <span class="muted" style="font-weight:400;font-size:13px">— ${esc(cfg.source)}</span></h3>
+    <table>${Object.entries(cfg.params).map(([k, v]) => `<tr>
+      <td><code>${esc(k)}</code></td><td><code>${esc(v)}</code></td><td class="muted">${esc(PARAM_HELP[k] || '')}</td></tr>`).join('')}</table>
+  </div>`;
+  const stop = state.stopwords.length
+    ? state.stopwords.map(s => `<div class="chips">${s.stopwords.map(w => `<span class="chip">${esc(w)}</span>`).join('')}</div>`).join('')
+    : '<span class="muted">Ninguna.</span>';
+  $('paramList').innerHTML =
+    block('Página de resultados', state.theme.page) +
+    block('Buscador desplegable (header)', state.theme.dropdown) +
+    `<div class="card"><h3>Stopwords</h3><div class="muted" style="font-size:13px;margin-bottom:6px">Palabras que el buscador ignora.</div>${stop}</div>` +
+    `<div class="card"><h3>Campos del índice</h3><table><tr><th>Campo</th><th>Tipo</th><th>Filtro</th></tr>
+      ${state.fields.map(f => `<tr><td><code>${esc(f.name)}</code></td><td class="muted">${esc(f.type)}</td><td>${f.facet ? 'sí' : ''}</td></tr>`).join('')}</table></div>`;
+}
+
+function hitList(hits) {
+  if (!hits.length) return '<p class="muted">Sin resultados.</p>';
+  return `<ol class="results">${hits.map(h => `<li class="${h.available ? '' : 'out'}">
+    ${esc(h.title)} <span class="muted">· ${esc(h.product_type)} · ${esc(h.vendor)}</span></li>`).join('')}</ol>`;
+}
+
+let searchTimer, searchSeq = 0;
+function probe() {
+  const q = $('q').value.trim();
+  clearTimeout(searchTimer);
+  if (!q) { $('probe').innerHTML = ''; return; }
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq;
+    const ql = q.toLowerCase();
+    const tokens = ql.split(/\s+/);
+    const syns = state.synonyms.filter(s => s.synonyms.some(w => w.toLowerCase() === ql || tokens.includes(w.toLowerCase())));
+    const ovs = state.overrides.filter(o => o.rule?.query != null &&
+      (o.rule.match === 'contains' ? ql.includes(o.rule.query.toLowerCase()) : ql === o.rule.query.toLowerCase()));
+
+    let res;
+    try {
+      res = await api('/api/search?q=' + encodeURIComponent(q));
+    } catch (e) { res = { error: e.message }; }
+    if (seq !== searchSeq) return;
+    if (res.error) { $('probe').innerHTML = `<div class="warn">${esc(res.error)}</div>`; return; }
+
+    const preset = res.preset && state.presets.find(p => p.name === res.preset);
+    const active = [];
+    syns.forEach(s => active.push(`<div class="card"><h3>Sinónimo: ${esc(s.id.replace(/^syn-/, ''))}</h3>
+      <div class="chips">${s.synonyms.map(w => `<span class="chip${tokens.includes(w.toLowerCase()) ? ' hit' : ''}">${esc(w)}</span>`).join('')}</div></div>`));
+    if (preset) {
+      const parsed = parseCuration(preset.value.sort_by);
+      active.push(`<div class="card"><h3>Curación: "${esc(q)}"</h3>${parsed ? curationTable(parsed) : '<pre>' + esc(preset.value.sort_by) + '</pre>'}</div>`);
+    }
+    ovs.forEach(o => active.push(`<div class="card"><h3>Regla: ${esc(o.id)}</h3><ul>${describeOverride(o).map(p => `<li>${p}</li>`).join('')}</ul></div>`));
+
+    $('probe').innerHTML = `
+      <h3 style="font-size:15px">Qué se activa</h3>
+      ${active.join('') || '<p class="muted">Ninguna regla especial: orden normal por relevancia.</p>'}
+      <h3 style="font-size:15px">Resultados <span class="muted" style="font-weight:400">(${res.found} encontrados, primeros 24; tachados = agotados)</span></h3>
+      ${res.curated ? `<div class="cols">
+          <div class="card"><h3>Con curación (lo que ve el cliente)</h3>${hitList(res.curated)}</div>
+          <div class="card"><h3>Sin curación</h3>${hitList(res.plain)}</div>
+        </div>` : `<div class="card">${hitList(res.plain)}</div>`}`;
+  }, 250);
+}
+
+async function load() {
+  $('meta').textContent = 'Cargando…';
+  try {
+    state = await api('/api/state');
+  } catch (e) {
+    $('meta').innerHTML = `<span class="warn">No se pudo leer Typesense: ${esc(e.message)}</span>`;
+    return;
+  }
+  $('meta').innerHTML = `${esc(state.host)} · ${state.documents.toLocaleString()} productos · leído ${new Date(state.fetchedAt).toLocaleTimeString()}<button class="refresh" id="refresh">Recargar</button>`;
+  $('refresh').onclick = load;
+  renderTabs();
+  renderSynonyms();
+  renderCurations();
+  renderOverrides();
+  renderParams();
+  let tab = 'probar';
+  try { tab = localStorage.getItem('tab') || tab; } catch {}
+  showTab(TABS.some(t => t[0] === tab) ? tab : 'probar');
+  if ($('q').value) probe();
+}
+
+$('synFilter').addEventListener('input', renderSynonyms);
+$('q').addEventListener('input', probe);
+load();
+</script>
+</body>
+</html>

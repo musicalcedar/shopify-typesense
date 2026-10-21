@@ -36,6 +36,11 @@ export const config = {
     apiToken: process.env.JUDGEME_API_TOKEN,
     shopDomain: process.env.JUDGEME_SHOP_DOMAIN,
   },
+  // App embebida en el admin (comando `ui`). Sin secret, la UI corre solo en local.
+  shopifyApp: {
+    clientId: process.env.SHOPIFY_APP_CLIENT_ID,
+    clientSecret: process.env.SHOPIFY_APP_CLIENT_SECRET,
+  },
   server: {
     port: parseInt(process.env.PORT || '3000', 10),
     syncSecret: process.env.SYNC_SECRET,

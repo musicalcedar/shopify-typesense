@@ -10,6 +10,7 @@ import { syncCommand } from './commands/sync.js';
 import { checkCommand } from './commands/check.js';
 import { dashboardCommand } from './commands/dashboard.js';
 import { testSearchCommand } from './commands/test-search.js';
+import { uiCommand } from './commands/ui.js';
 
 program
   .name('shopify-typesense')
@@ -25,6 +26,12 @@ program
   .command('dashboard')
   .description('Levanta la UI web de Typesense Dashboard en http://localhost:8109')
   .action(dashboardCommand);
+
+program
+  .command('ui')
+  .description('Muestra sinónimos, curaciones y reglas del buscador en http://localhost:8110')
+  .option('--port <port>', 'Puerto (default 8110 en local, PORT si está embebida)', (v) => parseInt(v, 10))
+  .action(uiCommand);
 
 program
   .command('start')

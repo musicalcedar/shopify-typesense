@@ -12,7 +12,8 @@
   "scripts": {
     "start": "node src/index.js",
     "server": "node src/server.js",
-    "cron:sync": "node src/cron.js"
+    "cron:sync": "node src/cron.js",
+    "ui": "node src/index.js ui"
   },
   "dependencies": {
     "@shopify/admin-api-client": "^1.0.0",
