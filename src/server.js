@@ -1,9 +1,9 @@
 import 'dotenv/config';
 import { createServer } from 'node:http';
 import { config, validateConfig, isRailway } from './lib/config.js';
-import { getAllProducts } from './lib/shopify.js';
 import { transformProduct } from './lib/transform.js';
-import { ensureCollection, importDocuments, getCollectionStats, healthCheck, purgeStaleDocuments } from './lib/typesense.js';
+import { ensureCollection, importDocuments, getCollectionStats } from './lib/typesense.js';
+import { prepareProductSync, purgeUnpublishedProducts } from './lib/sync-products.js';
 import { getAllReviews } from './lib/judgeme.js';
 
 let syncing = false;
@@ -11,6 +11,7 @@ let syncing = false;
 async function runSync({ incremental = false, drop = false, purge = true, force = false } = {}) {
   if (syncing) return { error: 'Sync already running', status: 409 };
   syncing = true;
+  incremental = incremental && !drop;
 
   try {
     validateConfig();
@@ -18,22 +19,24 @@ async function runSync({ incremental = false, drop = false, purge = true, force 
     console.log('[sync] Starting', incremental ? 'incremental' : 'full', 'sync', drop ? '(dropping collection)' : '');
     console.log('[sync] Typesense:', config.typesense.protocol + '://' + config.typesense.host + ':' + config.typesense.port);
 
-    await ensureCollection({ drop });
-    console.log('[sync] Collection ready');
-
-    const [products, ratingsMap] = await Promise.all([
-      getAllProducts({ updatedAfter: incremental ? new Date(Date.now() - 2 * 60 * 60 * 1000) : null }),
+    const updatedAfter = incremental ? new Date(Date.now() - 2 * 60 * 60 * 1000) : null;
+    const [snapshot, ratingsMap] = await Promise.all([
+      prepareProductSync({ updatedAfter, purge, drop }),
       getAllReviews(),
     ]);
+    const { products } = snapshot;
     console.log('[sync] Fetched', products.length, 'products from Shopify');
 
     const transformed = products.map(p => transformProduct(p, ratingsMap)).filter(Boolean);
+    if (drop && (transformed.length === 0 || transformed.length !== snapshot.publishedIds.size)) {
+      throw new Error('Shopify no devolvió todos los documentos necesarios para recrear la colección');
+    }
+    await ensureCollection({ drop });
     const { imported, failed } = await importDocuments(transformed);
 
-    // Solo tras un sync full: el incremental trae un delta, no el catálogo.
     let purgeResult = null;
-    if (!incremental && purge) {
-      purgeResult = await purgeStaleDocuments(transformed.map(d => d.id), { force });
+    if (purge && !drop && failed === 0) {
+      purgeResult = await purgeUnpublishedProducts(snapshot, { force });
       if (purgeResult.aborted) {
         console.warn('[sync] Purge skipped:', purgeResult.reason);
       } else if (purgeResult.deleted > 0) {
@@ -53,7 +56,7 @@ async function runSync({ incremental = false, drop = false, purge = true, force 
         imported,
         failed,
         purged: purgeResult ? purgeResult.deleted : null,
-        purgeSkipped: purgeResult && purgeResult.aborted ? purgeResult.reason : undefined,
+        purgeSkipped: purge && failed > 0 ? 'document import failed' : purgeResult?.reason,
         totalIndexed: stats.num_documents,
       },
     };

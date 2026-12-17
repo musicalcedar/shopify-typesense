@@ -10,6 +10,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "test": "node --test test/*.test.js",
     "start": "node src/index.js",
     "server": "node src/server.js",
     "cron:sync": "node src/cron.js",
