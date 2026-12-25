@@ -1,20 +1,13 @@
 import 'dotenv/config';
 import { validateConfig } from './lib/config.js';
-import { getAllProducts } from './lib/shopify.js';
 import { transformProduct } from './lib/transform.js';
-import { ensureCollection, importDocuments, getCollectionStats, purgeStaleDocuments } from './lib/typesense.js';
+import { ensureCollection, importDocuments, getCollectionStats } from './lib/typesense.js';
+import { prepareProductSync, purgeUnpublishedProducts } from './lib/sync-products.js';
 import { getAllReviews } from './lib/judgeme.js';
 
-// El sync incremental solo ve productos activos modificados hace poco, así que
-// no puede enterarse de los que pasaron a draft o se borraron: dejan de venir
-// en la respuesta, sin más. Purgar exige la lista completa de activos, y eso
-// solo lo da el sync full.
-//
-// Este script corre cada hora. En vez de montar un segundo cronjob para el
-// full, decide aquí: cada FULL_SYNC_EVERY_HOURS horas hace full y purga, el
-// resto de las horas sigue incremental. Con el default de 6 son 4 fulls al
-// día (00, 06, 12 y 18 UTC) y frescura horaria para las altas el resto del
-// tiempo. Ponerlo en 0 desactiva el full automático.
+// Cada ciclo comprueba la publicación. El full vuelve a importar todo el
+// catálogo publicado, por defecto a las 00, 06, 12 y 18 UTC.
+// Poner FULL_SYNC_EVERY_HOURS en 0 desactiva el full automático.
 const FULL_EVERY_HOURS = parseInt(process.env.FULL_SYNC_EVERY_HOURS || '6', 10);
 
 const forcedFull = process.argv.includes('--full') || process.env.SYNC_MODE === 'full';
@@ -31,20 +24,23 @@ async function cronSync() {
   const updatedAfter = FULL ? null : new Date(Date.now() - 2 * 60 * 60 * 1000);
   await ensureCollection();
 
-  const [products, ratingsMap] = await Promise.all([
-    getAllProducts({ updatedAfter }),
+  const [snapshot, ratingsMap] = await Promise.all([
+    prepareProductSync({ updatedAfter }),
     getAllReviews(),
   ]);
+  const { products } = snapshot;
   const transformed = products.map(p => transformProduct(p, ratingsMap)).filter(Boolean);
   const { imported, failed } = await importDocuments(transformed);
 
-  if (FULL) {
-    const purge = await purgeStaleDocuments(transformed.map(d => d.id));
+  if (failed === 0) {
+    const purge = await purgeUnpublishedProducts(snapshot);
     if (purge.aborted) {
       console.warn('[cron] Purge skipped:', purge.reason);
     } else if (purge.deleted > 0) {
       console.log(`[cron] Purged ${purge.deleted} stale docs:`, purge.ids.join(', '));
     }
+  } else {
+    console.warn('[cron] Purge skipped: document import failed');
   }
 
   const stats = await getCollectionStats();

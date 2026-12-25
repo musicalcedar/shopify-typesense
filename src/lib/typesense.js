@@ -130,58 +130,47 @@ export async function getAllDocumentIds() {
   return jsonl
     .split('\n')
     .filter(Boolean)
-    .map(line => JSON.parse(line).id);
+    .map(line => {
+      const { id } = JSON.parse(line);
+      if (typeof id !== 'string' || !/^\d+$/.test(id)) throw new Error('ID inválido en la exportación de Typesense');
+      return id;
+    });
 }
 
 /**
- * Borra del índice los documentos que ya no están en `activeIds`, es decir los
- * productos despublicados, archivados o eliminados en Shopify.
- *
- * SOLO debe llamarse tras un sync completo: `activeIds` tiene que ser el
- * catálogo activo entero. Si se le pasa el delta de un sync incremental borra
- * todo lo demás.
- *
- * Aborta si la purga supera `maxDeleteRatio` del índice (con un mínimo absoluto
- * de MIN_SAFE_DELETES para no estorbar en índices pequeños). Un fetch de
- * Shopify que falle a la mitad devuelve pocos productos y se vería igual que un
- * catálogo que se vació de verdad; ante la duda no se borra.
+ * Borra solo los IDs que Shopify confirmó como no publicados o inexistentes.
+ * Conserva el límite de seguridad para retiradas masivas.
  */
-export async function purgeStaleDocuments(activeIds, { maxDeleteRatio = 0.03, force = false } = {}) {
-  const client = getClient();
-
-  if (!Array.isArray(activeIds) || activeIds.length === 0) {
-    return { deleted: 0, aborted: true, reason: 'activeIds vacío — no se purga nada' };
-  }
-
-  const indexedIds = await getAllDocumentIds();
-  const active = new Set(activeIds.map(String));
-  const stale = indexedIds.filter(id => !active.has(String(id)));
-
+export async function purgeStaleDocuments(stale, indexed, { maxDeleteRatio = 0.03, force = false } = {}) {
   if (stale.length === 0) {
-    return { deleted: 0, stale: 0, indexed: indexedIds.length };
+    return { deleted: 0, stale: 0, indexed };
   }
 
-  const limit = Math.max(MIN_SAFE_DELETES, Math.floor(indexedIds.length * maxDeleteRatio));
+  const limit = Math.max(MIN_SAFE_DELETES, Math.floor(indexed * maxDeleteRatio));
   if (!force && stale.length > limit) {
     return {
       deleted: 0,
       stale: stale.length,
-      indexed: indexedIds.length,
+      indexed,
       aborted: true,
       reason: `${stale.length} borrados supera el límite de ${limit} (${maxDeleteRatio * 100}% del índice). Revisa que el fetch de Shopify haya sido completo; usa force para saltarte esto.`,
     };
   }
 
+  const client = getClient();
   let deleted = 0;
   for (let i = 0; i < stale.length; i += DELETE_BATCH_SIZE) {
     const batch = stale.slice(i, i + DELETE_BATCH_SIZE);
     const result = await client
       .collections(COLLECTION_NAME)
       .documents()
-      .delete({ filter_by: `id:[${batch.join(',')}]` });
+      .delete({ filter_by: `id:=[${batch.join(',')}]` });
+    if (!Number.isInteger(result?.num_deleted) || result.num_deleted < 0 || result.num_deleted > batch.length) {
+      throw new Error('Typesense devolvió un recuento de borrado inválido');
+    }
     deleted += result.num_deleted;
     await new Promise(r => setTimeout(r, 100));
   }
 
-  return { deleted, stale: stale.length, indexed: indexedIds.length, ids: stale };
+  return { deleted, stale: stale.length, indexed, ids: stale };
 }
