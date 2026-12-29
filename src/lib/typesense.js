@@ -1,5 +1,6 @@
 import Typesense from 'typesense';
 import { config } from './config.js';
+import { productRefs } from './refs.js';
 
 const COLLECTION_NAME = 'products';
 
@@ -9,6 +10,9 @@ const DELETE_BATCH_SIZE = 100;
 // Borrados permitidos sin importar el tamaño del índice, para que la
 // salvaguarda por porcentaje no estorbe en índices chicos de desarrollo.
 const MIN_SAFE_DELETES = 50;
+
+// Partes de la referencia sin su prefijo; ver refs.js.
+const REFS_FIELD = { name: 'refs', type: 'string[]', optional: true };
 
 const SCHEMA = {
   name: COLLECTION_NAME,
@@ -24,6 +28,7 @@ const SCHEMA = {
     { name: 'price_range',     type: 'string',  facet: true  },
     { name: 'tags',            type: 'string[]', facet: true  },
     { name: 'sku',             type: 'string[]', optional: true },
+    REFS_FIELD,
     { name: 'url',             type: 'string',  index: false },
     { name: 'image',           type: 'string',  index: false },
     { name: 'description',     type: 'string',  optional: true },
@@ -73,7 +78,7 @@ export async function ensureCollection({ drop = false } = {}) {
   }
 }
 
-export async function importDocuments(documents, { onProgress } = {}) {
+export async function importDocuments(documents, { onProgress, action = 'upsert' } = {}) {
   const client = getClient();
   const batchSize = 200;
   let imported = 0;
@@ -85,7 +90,7 @@ export async function importDocuments(documents, { onProgress } = {}) {
     const results = await client
       .collections(COLLECTION_NAME)
       .documents()
-      .import(batch, { action: 'upsert' });
+      .import(batch, { action });
 
     results.forEach(r => {
       if (r.success) imported++;
@@ -173,4 +178,62 @@ export async function purgeStaleDocuments(stale, indexed, { maxDeleteRatio = 0.0
   }
 
   return { deleted, stale: stale.length, indexed, ids: stale };
+}
+
+/** Lee todo lo necesario para reconstruir el índice. No escribe en Typesense. */
+export async function backupIndex() {
+  const client = getClient();
+  const collection = client.collections(COLLECTION_NAME);
+  const [schema, documents, synonyms, overrides, presets, stopwords] = await Promise.all([
+    collection.retrieve(),
+    collection.documents().export(),
+    collection.synonyms().retrieve(),
+    collection.overrides().retrieve(),
+    client.presets().retrieve(),
+    client.stopwords().retrieve(),
+  ]);
+  const count = documents.split('\n').filter(Boolean).length;
+  // El catálogo puede moverse durante la lectura, pero nunca quedar vacío o a medias.
+  if (!count || count < schema.num_documents * 0.99) {
+    throw new Error(`copia incompleta: ${count} de ${schema.num_documents} documentos`);
+  }
+  const json = value => JSON.stringify(value, null, 2);
+  return {
+    'schema.json': json(schema),
+    'documents.jsonl': documents,
+    'synonyms.json': json(synonyms),
+    'overrides.json': json(overrides),
+    'presets.json': json(presets),
+    'stopwords.json': json(stopwords),
+  };
+}
+
+/**
+ * Agrega `refs` a la colección existente y lo llena desde los títulos ya
+ * indexados. No recrea la colección ni borra documentos, y se puede repetir.
+ */
+export async function migrateRefs({ apply = false } = {}) {
+  const client = getClient();
+  const collection = client.collections(COLLECTION_NAME);
+  const schema = await collection.retrieve();
+  const hadField = schema.fields.some(field => field.name === REFS_FIELD.name);
+
+  const jsonl = await collection.documents().export({ include_fields: 'id,title,refs' });
+  const docs = jsonl.split('\n').filter(Boolean).map(line => JSON.parse(line));
+  const updates = docs
+    .map(doc => ({ id: doc.id, refs: productRefs(doc.title), current: doc.refs }))
+    .filter(({ refs, current }) => JSON.stringify(refs) !== JSON.stringify(current || []))
+    .map(({ id, refs }) => ({ id, refs }));
+
+  const result = {
+    hadField, total: docs.length, pending: updates.length,
+    withRefs: docs.filter(doc => productRefs(doc.title).length).length,
+    updated: 0, failed: 0,
+  };
+  if (!apply) return result;
+
+  if (!hadField) await collection.update({ fields: [REFS_FIELD] });
+  // `update` solo toca documentos existentes: no revive los que el cron retire.
+  const { imported, failed } = await importDocuments(updates, { action: 'update' });
+  return { ...result, updated: imported, failed };
 }
