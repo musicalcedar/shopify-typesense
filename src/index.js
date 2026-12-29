@@ -11,6 +11,8 @@ import { checkCommand } from './commands/check.js';
 import { dashboardCommand } from './commands/dashboard.js';
 import { testSearchCommand } from './commands/test-search.js';
 import { uiCommand } from './commands/ui.js';
+import { backupCommand } from './commands/backup.js';
+import { migrateRefsCommand } from './commands/migrate-refs.js';
 
 program
   .name('shopify-typesense')
@@ -61,5 +63,16 @@ program
   .option('--no-purge', 'No elimina del índice los productos que dejaron de estar publicados')
   .option('--force', 'Ejecuta la purga aunque supere el límite de seguridad')
   .action(syncCommand);
+
+program
+  .command('backup <carpeta>')
+  .description('Copia documentos, esquema, sinónimos y reglas a una carpeta nueva (solo lectura)')
+  .action(backupCommand);
+
+program
+  .command('migrate-refs')
+  .description('Agrega al índice las partes de cada referencia («s300» de CT-S300); sin --apply solo simula')
+  .option('--apply', 'Escribe los cambios en Typesense')
+  .action(migrateRefsCommand);
 
 program.parse();

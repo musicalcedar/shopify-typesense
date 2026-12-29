@@ -1,3 +1,5 @@
+import { productRefs } from './refs.js';
+
 function stripHtml(html) {
   return (html || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
@@ -48,6 +50,7 @@ export function transformProduct(product, ratingsMap) {
     price_range: getPriceRange(priceMin),
     tags: product.tags || [],
     sku: skus,
+    refs: productRefs(product.title),
     url: `/products/${product.handle}`,
     image,
     description,
